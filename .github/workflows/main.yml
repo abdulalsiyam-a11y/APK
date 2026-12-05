@@ -1,26 +1,69 @@
-Run # প্রজেক্টের মূল ফোল্ডার (যেখানে settings.gradle বা build.gradle আছে) খুঁজে বের করা
-✅ প্রজেক্ট ফোল্ডার পাওয়া গেছে: ./StealthAPKInstaller/app
-⚠️ gradlew ফাইল পাওয়া যায়নি, অটোমেটিক তৈরি করা হচ্ছে...
-Starting a Gradle Daemon (subsequent builds will be faster)
+name: Build APK Fixed
 
-FAILURE: Build failed with an exception.
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
 
-* Where:
-Build file '/home/runner/work/APK/APK/StealthAPKInstaller/app/build.gradle' line: 2
+jobs:
+  build:
+    runs-on: ubuntu-latest
 
-* What went wrong:
-Plugin [id: 'com.android.application'] was not found in any of the following sources:
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
 
-- Gradle Core Plugins (plugin is not in 'org.gradle' namespace)
-- Included Builds (No included builds contain this plugin)
-- Plugin Repositories (plugin dependency must include a version number for this source)
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
 
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '8.7'
 
-BUILD FAILED in 4s
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1796485696319.json
-Error: Process completed with exit code 1.
+    - name: Create Root Files and Build APK
+      run: |
+        APP_DIR=$(find . -maxdepth 3 -type d -name "app" | head -n 1)
+        PROJECT_DIR=$(dirname "$APP_DIR")
+        echo "Target Root Folder: $PROJECT_DIR"
+        cd "$PROJECT_DIR"
+
+        cat << 'EOF' > settings.gradle
+        pluginManagement {
+            repositories {
+                google()
+                mavenCentral()
+                gradlePluginPortal()
+            }
+        }
+        dependencyResolutionManagement {
+            repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+            repositories {
+                google()
+                mavenCentral()
+            }
+        }
+        rootProject.name = "StealthAPKInstaller"
+        include ':app'
+        EOF
+
+        cat << 'EOF' > build.gradle
+        plugins {
+            id 'com.android.application' version '8.5.0' apply false
+            id 'com.android.library' version '8.5.0' apply false
+            id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+        }
+        EOF
+
+        gradle wrapper
+        chmod +x gradlew
+        ./gradlew assembleDebug --stacktrace
+
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-debug
+        path: "**/app/build/outputs/apk/debug/*.apk"
