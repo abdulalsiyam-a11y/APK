@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Auto-Fix and Build Android APK
 
 on:
   push:
@@ -8,10 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: ./StealthAPKInstaller
 
     steps:
     - name: Checkout code
@@ -23,14 +19,38 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '8.7'
 
-    - name: Build Debug APK
-      run: ./gradlew assembleDebug
+    - name: Auto-Fix Wrapper & Build APK
+      run: |
+        # প্রজেক্টের মূল ফোল্ডার (যেখানে settings.gradle বা build.gradle আছে) খুঁজে বের করা
+        BUILD_FILE=$(find . -maxdepth 4 \( -name "settings.gradle" -o -name "settings.gradle.kts" -o -name "build.gradle" -o -name "build.gradle.kts" \) | head -n 1)
+        
+        if [ -z "$BUILD_FILE" ]; then
+          echo "❌ Error: কোনো Gradle প্রজেক্ট ফাইল (build.gradle) পাওয়া যায়নি!"
+          find . -maxdepth 3
+          exit 1
+        fi
+
+        PROJECT_DIR=$(dirname "$BUILD_FILE")
+        echo "✅ প্রজেক্ট ফোল্ডার পাওয়া গেছে: $PROJECT_DIR"
+        cd "$PROJECT_DIR"
+
+        # যদি gradlew ফাইল না থাকে, তবে নিজে থেকেই তৈরি করে নেওয়া
+        if [ ! -f "gradlew" ]; then
+          echo "⚠️ gradlew ফাইল পাওয়া যায়নি, অটোমেটিক তৈরি করা হচ্ছে..."
+          gradle wrapper
+        fi
+
+        # পারমিশন দেওয়া এবং APK বিল্ড করা
+        chmod +x gradlew
+        ./gradlew assembleDebug --stacktrace
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
         name: app-debug
-        path: StealthAPKInstaller/app/build/outputs/apk/debug/app-debug.apk
+        path: "**/app/build/outputs/apk/debug/*.apk"
