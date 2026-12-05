@@ -28,7 +28,6 @@ jobs:
       run: |
         APP_DIR=$(find . -maxdepth 3 -type d -name "app" | head -n 1)
         PROJECT_DIR=$(dirname "$APP_DIR")
-        echo "Target Root Folder: $PROJECT_DIR"
         cd "$PROJECT_DIR"
 
         cat << 'EOF' > settings.gradle
@@ -67,4 +66,3 @@ jobs:
       with:
         name: app-debug
         path: "**/app/build/outputs/apk/debug/*.apk"
-
